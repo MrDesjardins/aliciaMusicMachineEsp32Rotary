@@ -68,14 +68,39 @@ Leave everything else at its default value.
 
 ## 2. Upload
 
+### Easy way: the upload script
+
+Just double-click **`upload.bat`** in this folder. It compiles the code and
+flashes it to the device on COM4.
+
+Or run it from PowerShell for more options:
+
+```powershell
+.\upload.ps1                 # compile + upload to COM4
+.\upload.ps1 -Port COM7      # device is on a different port
+.\upload.ps1 -CompileOnly    # just check the code compiles, don't upload
+.\upload.ps1 -Monitor        # upload, then show the device's log output
+```
+
+The script uses `arduino-cli`, the command-line tool that ships **inside the
+Arduino IDE** (at `...\Arduino IDE\resources\app\lib\backend\resources\`).
+It's the exact same compiler and flasher the IDE uses when you click Upload —
+the script just calls it directly with the right board settings
+(`esp32:esp32:esp32s3` with OPI PSRAM, 16MB flash, USB CDC on), so you don't
+have to remember the Tools menu values.
+
+### Manual way: the Arduino IDE
+
 1. Open `main.ino` in the Arduino IDE (it will open the whole folder as one
    sketch).
-2. Click the **Upload** button (right arrow).
-3. When it finishes, the screen shows **AUDIOBOOKS**, connects to WiFi, and
-   loads your track list from the server.
+2. Check the Tools menu settings from step 1d.
+3. Click the **Upload** button (right arrow).
+
+Either way, when it finishes the screen shows **AUDIOBOOKS**, connects to
+WiFi, and loads your track list from the server.
 
 > If the upload doesn't start, hold the **BOOT** button on the device while
-> the IDE says "Connecting...", then release it.
+> it says "Connecting...", then release it.
 
 ---
 
@@ -132,3 +157,4 @@ to retry, or hold the knob to cancel.
 | `net.cpp / net.h` | WiFi + talking to the server |
 | `touch.cpp / touch.h` | Touch screen driver (CST816D) |
 | `input.cpp / input.h` | Rotary knob + button driver |
+| `upload.ps1 / upload.bat` | One-click compile + upload script |

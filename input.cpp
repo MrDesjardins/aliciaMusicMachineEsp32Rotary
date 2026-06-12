@@ -34,26 +34,34 @@ int encoderGetDelta() {
 
 // ---------------- Push button (debounced short/long press) ----------------
 
-static bool     sBtnDown     = false;
-static bool     sLongFired   = false;
-static uint32_t sBtnDownMs   = 0;
-static uint32_t sBtnChangeMs = 0;
+static bool     sBtnDown      = false;  // debounced state
+static bool     sRawLast      = false;  // last raw reading
+static bool     sLongFired    = false;
+static uint32_t sBtnDownMs    = 0;
+static uint32_t sRawChangeMs  = 0;
 
 ButtonEvent buttonPoll() {
   uint32_t now = millis();
-  bool pressed = (digitalRead(ENCODER_SW_PIN) == LOW);
+  bool raw = (digitalRead(ENCODER_SW_PIN) == LOW);
 
-  if (pressed != sBtnDown) {
-    if (now - sBtnChangeMs < 30) return BTN_NONE;  // debounce
-    sBtnChangeMs = now;
-    sBtnDown = pressed;
-    if (pressed) {
+  // restart the stability timer on every raw transition; a state change is
+  // only accepted once the contact has been stable for the full window
+  if (raw != sRawLast) {
+    sRawLast = raw;
+    sRawChangeMs = now;
+  }
+
+  if (raw != sBtnDown && (now - sRawChangeMs) >= 40) {
+    sBtnDown = raw;
+    if (raw) {
       sBtnDownMs = now;
       sLongFired = false;
     } else if (!sLongFired) {
       return BTN_SHORT;
     }
-  } else if (pressed && !sLongFired && (now - sBtnDownMs) >= LONG_PRESS_MS) {
+  }
+
+  if (sBtnDown && !sLongFired && (now - sBtnDownMs) >= LONG_PRESS_MS) {
     sLongFired = true;
     return BTN_LONG;
   }

@@ -42,6 +42,19 @@ static uint32_t sResultUntil = 0;
 static bool     sResultOk = true;
 static String   sResultLine1, sResultLine2;
 
+// Pressing the glass clicks the knob switch, so one physical click produces
+// BOTH a button event and a touch tap. After a screen transition we ignore
+// inputs briefly so the leftover event can't act on the new screen.
+static uint32_t sInputLockUntil = 0;
+
+static void lockInput() {
+  sInputLockUntil = millis() + 350;
+}
+
+static bool inputLocked() {
+  return millis() < sInputLockUntil;
+}
+
 // ============================ Helpers ============================
 
 static int wrapIndex(int v, int count) {
@@ -94,16 +107,17 @@ static void drawHeader(const char* title, bool withBack) {
   int16_t bx, by;
   uint16_t bw, bh;
   g->getTextBounds(t, 0, 0, &bx, &by, &bw, &bh);
+  // y=32: low enough that the round bezel overhang doesn't cover it
   int tx = 120 - bw / 2;
   if (withBack) {
     int cx = tx - 14;
-    g->drawLine(cx, 18, cx + 6, 12, COL_DIM);
-    g->drawLine(cx, 18, cx + 6, 24, COL_DIM);
-    g->drawLine(cx + 1, 18, cx + 7, 12, COL_DIM);
-    g->drawLine(cx + 1, 18, cx + 7, 24, COL_DIM);
+    g->drawLine(cx, 32, cx + 6, 26, COL_DIM);
+    g->drawLine(cx, 32, cx + 6, 38, COL_DIM);
+    g->drawLine(cx + 1, 32, cx + 7, 26, COL_DIM);
+    g->drawLine(cx + 1, 32, cx + 7, 38, COL_DIM);
   }
   g->setTextColor(COL_DIM);
-  g->setCursor(tx, 18 - bh / 2 - by);
+  g->setCursor(tx, 32 - bh / 2 - by);
   g->print(t);
 }
 
@@ -146,8 +160,8 @@ static void renderBoot(const char* line1, const char* line2, uint16_t accent) {
 
 static void renderHome() {
   g->fillScreen(COL_BG);
-  drawCentered("AUDIOBOOKS", 24, 1, COL_DIM);
-  g->fillCircle(120, 36, 3, netIsConnected() ? COL_OK : COL_ERR);
+  drawCentered("AUDIOBOOKS", 30, 1, COL_DIM);
+  g->fillCircle(120, 42, 3, netIsConnected() ? COL_OK : COL_ERR);
 
   static const char* labels[3] = { "Tracks", "Device", "Brightness" };
   for (int i = 0; i < 3; i++) {
@@ -191,25 +205,37 @@ static void renderList(const char* title, String* items, int count, int sel,
   g->fillRoundRect(10, 102, 220, 36, 18, COL_PILL);
   g->drawRoundRect(10, 102, 220, 36, 18, COL_ACCENT);
 
-  for (int off = -2; off <= 2; off++) {
+  // available text width per row, limited by the circle's edge
+  static const int rowMaxW[4] = { 204, 210, 195, 150 };
+
+  // top row (-3) is omitted: that space belongs to the header/back area
+  for (int off = -2; off <= 3; off++) {
     int idx = sel + off;
-    if (count >= 5) {
+    if (count > 6) {
       idx = wrapIndex(idx, count);
     } else if (idx < 0 || idx >= count) {
       continue;
     }
-    int y = 120 + off * 40;
+    int y = 120 + off * 30;
+    int maxW = rowMaxW[abs(off)];
     String name = prettify ? prettyName(items[idx]) : items[idx];
 
+    uint8_t size;
+    uint16_t color;
     if (off == 0) {
-      drawCentered(fitText(name, 2, 188), y, 2, COL_TEXT);
-    } else if (abs(off) == 1) {
-      drawCentered(fitText(name, 2, 196), y, 2, COL_DIM);
+      // selected row: big if it fits, otherwise drop a size so it stays whole
+      size = ((int)name.length() * 12 <= maxW) ? 2 : 1;
+      color = COL_TEXT;
     } else {
-      drawCentered(fitText(name, 1, 150), y, 1, COL_DIMMER);
+      size = 1;
+      color = (abs(off) <= 2) ? COL_DIM : COL_DIMMER;
     }
+    String shown = fitText(name, size, maxW);
+    drawCentered(shown, y, size, color);
+
     if (idx == markIdx) {
-      g->fillCircle(26, y, 3, COL_ACCENT);
+      int dotX = 120 - ((int)shown.length() * 6 * size) / 2 - 8;
+      g->fillCircle(dotX, y, 3, COL_ACCENT);
     }
   }
 
@@ -221,7 +247,7 @@ static void renderList(const char* title, String* items, int count, int sel,
     g->fillArc(120, 120, 119, 115, a0, a0 + span, COL_ACCENT);
   }
 
-  drawCentered(String(sel + 1) + "/" + String(count), 212, 1, COL_DIM);
+  drawCentered(String(sel + 1) + "/" + String(count), 227, 1, COL_DIM);
   flush();
 }
 
@@ -312,6 +338,7 @@ static void showResult(bool ok, const String& l1, const String& l2, Screen retur
   sResultReturnTo = returnTo;
   sResultUntil = millis() + RESULT_SCREEN_MS;
   sScreen = SC_RESULT;
+  lockInput();
   sDirty = true;
 }
 
@@ -328,6 +355,7 @@ static void playTrack(int idx) {
     showResult(true, "Playing", prettyName(gTracks[idx]), SC_TRACKS);
   } else {
     sScreen = SC_ERROR;
+    lockInput();
     sDirty = true;
   }
 }
@@ -370,6 +398,7 @@ static void enterHomeItem(int item) {
   } else {
     sScreen = SC_BRIGHT;
   }
+  lockInput();
   sDirty = true;
 }
 
@@ -394,6 +423,7 @@ static void goBack() {
       break;
   }
   sDragAccum = 0;
+  lockInput();
   sDirty = true;
 }
 
@@ -422,6 +452,7 @@ void uiOnEncoder(int delta) {
 }
 
 void uiOnButton(ButtonEvent ev) {
+  if (inputLocked()) return;
   if (ev == BTN_SHORT) {
     switch (sScreen) {
       case SC_HOME:    enterHomeItem(sHomeSel); break;
@@ -447,26 +478,24 @@ static void handleListTap(const TouchEvent& ev, int count, bool isTracks) {
   if (count == 0) { refreshLists(); return; }
 
   int& sel = isTracks ? sTrackSel : sDevSel;
-  if (ev.y >= 100 && ev.y <= 140) {
+
+  // map tap to the nearest list row (rows are 30 px apart, centered on 120)
+  int off = (ev.y - 120 + (ev.y >= 120 ? 15 : -15)) / 30;
+  if (off < -2) off = -2;
+  if (off > 3) off = 3;
+
+  if (off == 0) {
     // center pill = activate
     if (isTracks) playTrack(sel);
     else chooseDevice(sel);
-  } else if (ev.y >= 60 && ev.y < 100) {
-    sel = wrapIndex(sel - 1, count);
-    sDirty = true;
-  } else if (ev.y > 140 && ev.y <= 180) {
-    sel = wrapIndex(sel + 1, count);
-    sDirty = true;
-  } else if (ev.y < 60) {
-    sel = wrapIndex(sel - 2, count);
-    sDirty = true;
   } else {
-    sel = wrapIndex(sel + 2, count);
+    sel = wrapIndex(sel + off, count);
     sDirty = true;
   }
 }
 
 void uiOnTouch(const TouchEvent& ev) {
+  if (inputLocked()) return;
   if (ev.type == TOUCH_TAP) {
     switch (sScreen) {
       case SC_HOME:
@@ -494,8 +523,8 @@ void uiOnTouch(const TouchEvent& ev) {
       if (count == 0) return;
       int& sel = (sScreen == SC_TRACKS) ? sTrackSel : sDevSel;
       sDragAccum += ev.dragDy;
-      while (sDragAccum <= -40) { sel = wrapIndex(sel + 1, count); sDragAccum += 40; sDirty = true; }
-      while (sDragAccum >= 40)  { sel = wrapIndex(sel - 1, count); sDragAccum -= 40; sDirty = true; }
+      while (sDragAccum <= -30) { sel = wrapIndex(sel + 1, count); sDragAccum += 30; sDirty = true; }
+      while (sDragAccum >= 30)  { sel = wrapIndex(sel - 1, count); sDragAccum -= 30; sDirty = true; }
     } else if (sScreen == SC_BRIGHT) {
       sBrightness -= ev.dragDy;   // drag up = brighter
       applyBrightness();
