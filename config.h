@@ -50,11 +50,9 @@
 #define MIN_BRIGHTNESS      10   // never let the screen go fully dark
 
 // ---------- Theme (RGB565) ----------
-#define COL_BG        0x0000   // black
-#define COL_TEXT      0xFFFF   // white
-#define COL_DIM       0x8410   // mid gray
-#define COL_DIMMER    0x39E7   // dark gray
-#define COL_ACCENT    0xFD20   // amber
-#define COL_PILL      0x2104   // very dark gray (selection pill)
-#define COL_OK        0x07E0   // green
-#define COL_ERR       0xF800   // red
+// Swap at build time: upload.ps1 -Theme Amber|Cyan, or -D THEME_CYAN
+#if defined(THEME_CYAN)
+#include "theme_cyan.h"
+#else
+#include "theme_amber.h"
+#endif

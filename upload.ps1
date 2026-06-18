@@ -1,25 +1,26 @@
 # Compile and upload the Audiobook Knob firmware.
 #
 # Usage (from a PowerShell window in this folder):
-#   .\upload.ps1                 # compile + upload to COM4
+#   .\upload.ps1                 # compile + upload to COM4 (amber theme)
+#   .\upload.ps1 -Theme Cyan     # compile + upload with cyan accent theme
 #   .\upload.ps1 -Port COM7      # use a different port
 #   .\upload.ps1 -CompileOnly    # just check that the code compiles
 #   .\upload.ps1 -Monitor        # compile + upload + watch serial output
 #
 # Requires the Arduino IDE to be installed (it bundles the arduino-cli tool
-# this script uses), with the esp32 board package and the libraries from
-# README.md already installed.
+# this script uses). Board settings and libraries come from sketch.yaml and
+# are downloaded automatically on the first compile.
 
 param(
     [string]$Port = "COM4",
+    [ValidateSet("Amber", "Cyan")]
+    [string]$Theme = "Amber",
     [switch]$CompileOnly,
     [switch]$Monitor
 )
 
 $ErrorActionPreference = "Stop"
 
-# Board settings (same as the Tools menu values listed in README.md)
-$Fqbn = "esp32:esp32:esp32s3:PSRAM=opi,FlashSize=16M,CDCOnBoot=cdc"
 $Sketch = $PSScriptRoot
 
 # Find arduino-cli: prefer one on PATH, else use the Arduino IDE's bundled copy
@@ -31,8 +32,14 @@ if (-not (Test-Path $Cli)) {
     Write-Error "arduino-cli not found. Install the Arduino IDE first (see README.md)."
 }
 
-Write-Host ">> Compiling..." -ForegroundColor Cyan
-& $Cli compile --fqbn $Fqbn $Sketch
+$CompileArgs = @("compile")
+if ($Theme -eq "Cyan") {
+    $CompileArgs += @("--build-property", "compiler.cpp.extra_flags=-DTHEME_CYAN")
+}
+$CompileArgs += $Sketch
+
+Write-Host ">> Compiling ($Theme theme, using sketch.yaml)..." -ForegroundColor Cyan
+& $Cli @CompileArgs
 if ($LASTEXITCODE -ne 0) { Write-Error "Compile failed." }
 
 if ($CompileOnly) {
@@ -40,8 +47,10 @@ if ($CompileOnly) {
     exit 0
 }
 
-Write-Host ">> Uploading to $Port..." -ForegroundColor Cyan
-& $Cli upload -p $Port --fqbn $Fqbn $Sketch
+$UploadArgs = @("upload", "-p", $Port, $Sketch)
+
+Write-Host ">> Uploading to $Port ($Theme theme)..." -ForegroundColor Cyan
+& $Cli @UploadArgs
 if ($LASTEXITCODE -ne 0) {
     Write-Error "Upload failed. Is the device plugged into $Port? If it won't connect, hold the BOOT button while the upload starts."
 }
